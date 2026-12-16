@@ -1,16 +1,93 @@
-# bible_glory
+# Grace & Growth — Contemplative Scripture & Reflection Engine
 
-A new Flutter project.
+[![Live Web App](https://img.shields.io/badge/Live_Demo-Grace_%26_Growth-C47A3B?style=for-the-badge&logo=googlechrome&logoColor=white)](https://joelaah.github.io/grace-and-growth/)
+[![Flutter CI & Pages](https://img.shields.io/github/actions/workflow/status/joelaah/grace-and-growth/deploy.yml?branch=main&style=for-the-badge&label=CI%20%26%20Deploy)](https://github.com/joelaah/grace-and-growth/actions/workflows/deploy.yml)
+[![Tests](https://img.shields.io/badge/Flutter_Tests-342_Passed-brightgreen?style=for-the-badge&logo=flutter&logoColor=white)](#testing--verification)
 
-## Getting Started
+**Grace & Growth** (`bible_glory`) is a cross-platform Flutter application (Web, Android, iOS, Desktop) combining a contemplative vertical swipe feed (`HomeStageScreen`), mood-aware Scripture and quote matching, multi-language verse caching, and optional Supabase cloud synchronization with complete offline fallback.
 
-This project is a starting point for a Flutter application.
+- 🌐 **Live Web Sanctuary:** [https://joelaah.github.io/grace-and-growth/](https://joelaah.github.io/grace-and-growth/)
 
-A few resources to get you started if this is your first Flutter project:
+---
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## Key Capabilities & Architecture
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- **Vertical Contemplative Feed & Parallax Cards (`HomeStageScreen`, `InshortsStageCard`)**:
+  - Supports touch swipes, debounced mouse-wheel/trackpad scrolling, and desktop keyboard navigation (`Arrow` / `Space`).
+  - Dual theme system (`StagePalette.bibleLight` *Sacred Scripture* and `StagePalette.bibleDark` *Sanctuary Twilight*) paired with four contemplative mood palettes (`gloomy`, `growing`, `bright`, `humble`).
+- **Deterministic Daily Curation & Mood Matching (`DailySelectionEngine`, `MoodMatchingEngine`)**:
+  - Uses Knuth's multiplicative hash (`(dayNumber * 2654435761 + salt) % poolSize`) for deterministic daily verse and quote selection across devices.
+  - Tracks seen verses in `SharedPreferences` (`seen_verse_ids` with 7-day cycle reset) and surfaces unseen mood-matched Scripture or reflections in `MysteryBoxEngine`.
+- **Offline-First Scripture Caching & Multi-Language Support (`BibleApiService`)**:
+  - Fetches chapters from the static, no-API-key Free Use Bible API (`https://bible.helloao.org/api`) and caches chapter JSON locally in `SharedPreferences`.
+  - Ships bundled seed verses (`assets/seed_verses.json`) and supports `eng` (`BSB`), `spa` (`spa_r09`), `hin` (`HINIRV`), and `lus` (Mizo/Lushai) texts and reflections.
+- **Scripture Research, TTS & Sharing (`BibleResearchModal`, `TtsService`, `AestheticShareModal`)**:
+  - Displays canonical context, reflections, and one-tap cross-platform sharing via `share_plus` and rendered card image capture (`CardImageCapture`).
+  - Contemplative text-to-speech (`flutter_tts`) with selectable voice personas (`seraph`, `shepherd`, `system`), cadence scaling, and optional ambient pad audio.
+- **Optional Supabase Cloud Sync (`SupabaseConfig`, `CloudSyncService`)**:
+  - Injects `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or `SUPABASE_PUBLISHABLE_KEY`) via `--dart-define-from-file=.env` or `--dart-define`.
+  - When unconfigured, operates cleanly in offline sanctuary mode with zero hardcoded credentials; when configured, syncs `verses` / `verse_translations` and user tables (`user_bookmarks`, `user_journal`, `user_mood_history`).
+
+---
+
+## Repository Structure
+
+```text
+grace-and-growth/
+├── assets/
+│   └── seed_verses.json                # Bundled multi-language seed verses & reflections
+├── lib/
+│   ├── config/supabase_config.dart     # Compile-time env validation with offline fallback
+│   ├── models/                         # InshortsFeedItem, TaggedVerse
+│   ├── screens/                        # HomeStageScreen, TodayScreen, FeelingsScreen, JournalScreen, CommunityScreen, AuthScreen
+│   ├── services/                       # BibleApiService, MoodMatchingEngine, MysteryBoxEngine, CloudSyncService, AuthService, TtsService, QuoteApiService, JournalStorage, NotificationService
+│   ├── theme/mood_stage_theme.dart     # StagePalette light/dark & mood color systems
+│   ├── utils/                          # DailySelectionEngine, ambient audio, card capture, web download helpers
+│   └── widgets/                        # InshortsStageCard, BibleResearchModal, MysteryBoxModal, AestheticShareModal
+├── scripts/
+│   └── tag_whole_bible.py              # Offline Gemini-assisted chapter pre-filtering & tagging ETL pipeline
+└── test/                               # 14 Flutter unit & widget test suites (342 tests)
+```
+
+---
+
+## Offline Scripture Tagging Pipeline (`scripts/tag_whole_bible.py`)
+
+An optional standalone Python ETL script (`scripts/tag_whole_bible.py`) fetches chapters from `bible.helloao.org`, skips pure genealogies, tags candidate verses using `gemini-2.5-flash` (via `google-genai` + Pydantic structured output, with heuristic fallback when `GEMINI_API_KEY` is unset), tracks atomic chapter-level checkpoints, and exports Supabase-ready CSVs (`supabase_verses.csv` and `supabase_verse_translations.csv`).
+
+---
+
+## Local Setup & Running
+
+### Prerequisites
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart `>=3.0.0 <4.0.0`, tested on Flutter `3.32.2` in CI)
+
+### Run Locally (Offline Mode — Zero Credentials Required)
+```bash
+git clone https://github.com/joelaah/grace-and-growth.git
+cd grace-and-growth
+flutter pub get
+flutter run -d chrome
+```
+
+### Run With Optional Supabase Cloud Sync
+```bash
+cp .env.example .env
+# Set SUPABASE_URL and SUPABASE_ANON_KEY in .env
+flutter run -d chrome --dart-define-from-file=.env
+```
+
+---
+
+## Testing & Verification
+
+Automated CI ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) runs static analysis and the full test suite before deploying to GitHub Pages:
+
+```bash
+flutter analyze --no-fatal-infos
+flutter test
+```
+
+Verified locally:
+- `flutter analyze --no-fatal-infos lib test`: **No issues found**
+- `flutter test`: **342/342 tests passed** across 14 test suites (covering `DailySelectionEngine`, `MoodMatchingEngine`, `MysteryBoxEngine`, `SupabaseConfig` offline/configured contracts, `TtsService`, responsive screen constraints across 280px–1080p viewports, and spiritual theme invariants).
