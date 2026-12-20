@@ -51,8 +51,3 @@ __pycache__/
 .env
 .venv/
 env/
-
-# Local editor & agent tooling
-.agents/
-.claude/
-.cursor/
