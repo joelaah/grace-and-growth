@@ -134,7 +134,7 @@ void main() {
       expect(firstCard.key.toString(), contains('eng'));
     });
 
-    testWidgets('Filter toggle switches between All, Verses only, and Quotes only', (tester) async {
+    testWidgets('Filter toggle switches between All, Verses only, and Quotes only and updates visible card content', (tester) async {
       final screenKey = GlobalKey<HomeStageScreenState>();
       await tester.pumpWidget(MaterialApp(home: HomeStageScreen(key: screenKey)));
       await tester.pumpAndSettle();
@@ -143,26 +143,105 @@ void main() {
       expect(state.currentFilter, equals(ContentFilter.all));
       expect(state.displayedItems.any((item) => item.isVerse), isTrue);
       expect(state.displayedItems.any((item) => item.isQuote), isTrue);
+      expect(tester.widget<InshortsStageCard>(find.byType(InshortsStageCard).first).item.isVerse, isTrue);
 
-      // Tap 'Verses'
-      await tester.tap(find.text('Verses'));
+      // Scroll down past index 0 to verify safe page reset when filtering
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-
-      expect(state.currentFilter, equals(ContentFilter.verses));
-      expect(state.displayedItems.every((item) => item.isVerse), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(state.pageController.page?.round(), greaterThanOrEqualTo(1));
 
       // Tap 'Quotes'
-      await tester.tap(find.text('Quotes'));
+      await tester.tap(find.byKey(const ValueKey('filter_quotes')));
       await tester.pumpAndSettle();
 
       expect(state.currentFilter, equals(ContentFilter.quotes));
       expect(state.displayedItems.every((item) => item.isQuote), isTrue);
+      expect(state.pageController.page?.round(), equals(0));
+      final firstQuoteCard = tester.widget<InshortsStageCard>(find.byType(InshortsStageCard).first);
+      expect(firstQuoteCard.item.isQuote, isTrue);
+      expect(find.text('INSPIRATIONAL QUOTE'), findsWidgets);
+      expect(find.text('BIBLE VERSE'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Tap 'Verses'
+      await tester.tap(find.byKey(const ValueKey('filter_verses')));
+      await tester.pumpAndSettle();
+
+      expect(state.currentFilter, equals(ContentFilter.verses));
+      expect(state.displayedItems.every((item) => item.isVerse), isTrue);
+      expect(state.pageController.page?.round(), equals(0));
+      final firstVerseCard = tester.widget<InshortsStageCard>(find.byType(InshortsStageCard).first);
+      expect(firstVerseCard.item.isVerse, isTrue);
+      expect(find.text('BIBLE VERSE'), findsWidgets);
+      expect(find.text('INSPIRATIONAL QUOTE'), findsNothing);
+      expect(tester.takeException(), isNull);
 
       // Tap 'All'
-      await tester.tap(find.text('All'));
+      await tester.tap(find.byKey(const ValueKey('filter_all')));
       await tester.pumpAndSettle();
 
       expect(state.currentFilter, equals(ContentFilter.all));
+      expect(state.pageController.page?.round(), equals(0));
+      expect(state.displayedItems.any((item) => item.isVerse), isTrue);
+      expect(state.displayedItems.any((item) => item.isQuote), isTrue);
+      expect(find.text('BIBLE VERSE'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Filter toggle is hidden outside Reflect tab and header surface is opaque', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: HomeStageScreen()));
+      await tester.pumpAndSettle();
+
+      // Visible on Reflect tab
+      expect(find.byKey(const ValueKey('filter_all')), findsOneWidget);
+
+      // Verify sticky header container uses fully opaque palette.bgTop
+      final opaqueHeader = find.byWidgetPredicate((w) {
+        if (w is AnimatedContainer && w.decoration is BoxDecoration) {
+          final dec = w.decoration as BoxDecoration;
+          return dec.color == StagePalette.bibleDark.bgTop && dec.color?.a == 1.0;
+        }
+        return false;
+      });
+      expect(opaqueHeader, findsOneWidget);
+
+      // Switch to Today tab -> filter toggle hidden (use bounded pump due to Today breathing timer animation)
+      await tester.tap(find.text('Today'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('filter_all')), findsNothing);
+
+      // Switch to Feelings tab -> filter toggle hidden
+      await tester.tap(find.text('Feelings'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('filter_all')), findsNothing);
+
+      // Switch back to Reflect tab -> filter toggle visible again
+      await tester.tap(find.text('Reflect'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('filter_all')), findsOneWidget);
+    });
+
+    testWidgets('iPhone viewports (375x812, 390x844, 430x932) render cleanly and support filter taps', (tester) async {
+      for (final size in [const Size(375, 812), const Size(390, 844), const Size(430, 932)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: const HomeStageScreen()));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byKey(const ValueKey('filter_quotes')));
+        await tester.pumpAndSettle();
+        expect(find.text('INSPIRATIONAL QUOTE'), findsWidgets);
+        expect(tester.takeException(), isNull);
+      }
+
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
     });
 
     testWidgets('Switching language updates text and reflections in feed', (tester) async {

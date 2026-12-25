@@ -29,6 +29,20 @@ void main() {
       expect(indexHtml, contains('skipWaiting'));
       expect(indexHtml, contains('controllerchange'));
       expect(indexHtml, contains('updatefound'));
+
+      // Verify inline splash screen (light & dark) + first-frame dismissal
+      expect(indexHtml, contains('id="gg-splash"'));
+      expect(indexHtml, contains('prefers-color-scheme: dark'));
+      expect(indexHtml, contains('flutter-first-frame'));
+
+      // Verify Devanagari preload to avoid initial tofu flash
+      expect(indexHtml, contains('rel="preload" as="style"'));
+      expect(indexHtml, contains('document.fonts.load'));
+
+      // Verify iPhone / iOS Safari meta tags & audio unlock
+      expect(indexHtml, contains('viewport-fit=cover'));
+      expect(indexHtml, contains('apple-mobile-web-app-capable'));
+      expect(indexHtml, contains("addEventListener('touchend', unlockAudio)"));
     });
   });
 
