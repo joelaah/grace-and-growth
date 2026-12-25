@@ -1468,33 +1468,43 @@ class _InshortsStageCardState extends State<InshortsStageCard> {
                     child: Text(item.reflectionContent),
                   ),
                   SizedBox(height: isVeryShort ? 2.0 : (isShort ? 4.0 : 8.0)),
-                  // Ambient prompt
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2.0),
-                        child: Icon(
-                          Icons.arrow_right_alt_rounded,
-                          size: isVeryShort ? 12.0 : 14.0,
-                          color: palette.accent.withValues(alpha: 0.8),
-                        ),
-                      ),
-                      const SizedBox(width: 4.0),
-                      Expanded(
-                        child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 600),
-                          curve: Curves.easeInOutCubic,
-                          style: TextStyle(
-                            fontSize: isVeryShort ? 10.0 : (isShort ? 11.0 : 12.0),
-                            fontStyle: FontStyle.italic,
-                            height: 1.3,
-                            color: palette.secondaryText,
+                  // Ambient prompt (with right clearance on mobile so the floating "For You" FAB never overlaps)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      right: !isWide && !isVeryShort
+                          ? (isNarrow ? 84.0 : 104.0)
+                          : 0.0,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2.0),
+                          child: Icon(
+                            Icons.arrow_right_alt_rounded,
+                            size: isVeryShort ? 12.0 : 14.0,
+                            color: palette.accent.withValues(alpha: 0.8),
                           ),
-                          child: Text(item.promptText),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4.0),
+                        Expanded(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 600),
+                            curve: Curves.easeInOutCubic,
+                            style: TextStyle(
+                              fontSize: isVeryShort ? 10.0 : (isShort ? 11.0 : 12.0),
+                              fontStyle: FontStyle.italic,
+                              height: 1.3,
+                              color: palette.secondaryText,
+                            ),
+                            child: Text(
+                              item.promptText,
+                              key: const ValueKey('card_prompt_text'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -1505,7 +1515,10 @@ class _InshortsStageCardState extends State<InshortsStageCard> {
           if (!isVeryShort)
             Center(
               child: Padding(
-                padding: EdgeInsets.only(top: isShort ? 1.0 : 2.0),
+                padding: EdgeInsets.only(
+                  top: isShort ? 1.0 : 4.0,
+                  right: !isWide ? (isNarrow ? 24.0 : 40.0) : 0.0,
+                ),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Row(
