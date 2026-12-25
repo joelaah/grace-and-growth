@@ -1,24 +1,25 @@
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:js_util' as js_util;
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
-/// Web implementation interfacing with window.SanctumAudio Web Audio synthesizer.
+@JS('SanctumAudio')
+external JSObject? get _sanctumAudio;
+
+/// Web implementation interfacing with `window.SanctumAudio` Web Audio synthesizer.
 void startPadWeb(double volume) {
   try {
-    final sanctumAudio = js_util.getProperty(html.window, 'SanctumAudio');
-    if (sanctumAudio != null) {
-      js_util.callMethod(sanctumAudio, 'startPad', [volume]);
+    final audio = _sanctumAudio;
+    if (audio != null && audio.has('startPad')) {
+      audio.callMethod('startPad'.toJS, volume.toJS);
     }
   } catch (_) {}
 }
 
-/// Web implementation stopping window.SanctumAudio ambient drone.
+/// Web implementation stopping `window.SanctumAudio` ambient drone.
 void stopPadWeb(bool smooth) {
   try {
-    final sanctumAudio = js_util.getProperty(html.window, 'SanctumAudio');
-    if (sanctumAudio != null) {
-      js_util.callMethod(sanctumAudio, 'stopPad', [smooth]);
+    final audio = _sanctumAudio;
+    if (audio != null && audio.has('stopPad')) {
+      audio.callMethod('stopPad'.toJS, smooth.toJS);
     }
   } catch (_) {}
 }

@@ -72,6 +72,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
   late String _themeMode;
 
   late final BibleApiService _bibleApiService;
+  late final bool _ownsBibleApiService;
   late final MoodMatchingEngine _moodMatchingEngine;
   late final QuoteApiService _quoteApiService;
   late final MysteryBoxEngine _mysteryBoxEngine;
@@ -109,6 +110,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     super.initState();
     activeStage = widget.initialStage;
     _themeMode = activeStage.palette.isDarkPalette ? 'dark' : 'light';
+    _ownsBibleApiService = widget.bibleApiService == null;
     _bibleApiService = widget.bibleApiService ?? BibleApiService();
     _moodMatchingEngine = widget.moodMatchingEngine ??
         MoodMatchingEngine(bibleApiService: _bibleApiService);
@@ -206,6 +208,9 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     _scrollDebounceTimer?.cancel();
     _focusNode.dispose();
     _pageController.dispose();
+    if (_ownsBibleApiService) {
+      _bibleApiService.close();
+    }
     super.dispose();
   }
 
@@ -365,9 +370,37 @@ class HomeStageScreenState extends State<HomeStageScreen> {
         break;
     }
 
-    if (resetPage && _pageController.hasClients && _displayedItems.isNotEmpty) {
+    if (resetPage) {
+      _resetFeedToFirstPage();
+    }
+  }
+
+  /// Safely resets the vertical feed [PageController] to index 0 without
+  /// throwing range errors when the filtered item count shrinks.
+  void _resetFeedToFirstPage() {
+    if (_displayedItems.isEmpty) return;
+
+    _isPageAnimating = false;
+    _isScrollDebounced = false;
+    _accumulatedScrollDelta = 0.0;
+    _scrollResetTimer?.cancel();
+    _scrollDebounceTimer?.cancel();
+
+    if (_pageController.hasClients) {
       _pageController.jumpToPage(0);
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pageController.hasClients || _displayedItems.isEmpty) {
+        return;
+      }
+      final currentPage = _pageController.page;
+      if (currentPage == null ||
+          currentPage.round() != 0 ||
+          currentPage >= _displayedItems.length) {
+        _pageController.jumpToPage(0);
+      }
+    });
   }
 
   /// Jumps or smoothly scrolls the feed to the first card matching the selected [stage].
@@ -704,52 +737,78 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // Top Bar with App Title, Filter Toggle, and Language Selector (centered sanctuary column)
-                          Center(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: contentMaxWidth),
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  horizontalPadding,
-                                  isVeryShort ? 4.0 : (isShort ? 6.0 : 12.0),
-                                  horizontalPadding,
-                                  0.0,
+                          // Sticky header surface: fully opaque so scrolled card tags never peek behind it
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 600),
+                            curve: Curves.easeInOutCubic,
+                            decoration: BoxDecoration(
+                              color: palette.bgTop,
+                              border: _currentNavIndex == 1
+                                  ? Border(
+                                      bottom: BorderSide(
+                                        color: palette.cardBorder.withValues(
+                                          alpha: isDark ? 0.35 : 0.45,
+                                        ),
+                                        width: 0.75,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Top Bar with App Title, Filter Toggle (on Reflect tab), and Language Selector
+                                Center(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                                    child: Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        horizontalPadding,
+                                        isVeryShort ? 4.0 : (isShort ? 6.0 : 12.0),
+                                        horizontalPadding,
+                                        0.0,
+                                      ),
+                                      child: _buildHeaderBar(
+                                        palette,
+                                        isShort: isShort,
+                                        isVeryShort: isVeryShort,
+                                        isNarrow: isNarrow,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                                child: _buildHeaderBar(
-                                  palette,
-                                  isShort: isShort,
-                                  isVeryShort: isVeryShort,
-                                  isNarrow: isNarrow,
+                                SizedBox(height: isVeryShort ? 3.0 : (isShort ? 6.0 : 12.0)),
+
+                                // "How is your heart today?" mood chips (centered sanctuary column)
+                                Center(
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(maxWidth: contentMaxWidth),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                                      child: _buildMoodSection(
+                                        palette,
+                                        isShort: isShort,
+                                        isVeryShort: isVeryShort,
+                                        isNarrow: isNarrow,
+                                        textScale: textScale,
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                SizedBox(height: isVeryShort ? 3.0 : (isShort ? 6.0 : 10.0)),
+                              ],
                             ),
                           ),
-                          SizedBox(height: isVeryShort ? 3.0 : (isShort ? 6.0 : 12.0)),
 
-                          // "How is your heart today?" mood chips (centered sanctuary column)
-                          Center(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: contentMaxWidth),
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                                child: _buildMoodSection(
-                                  palette,
-                                  isShort: isShort,
-                                  isVeryShort: isVeryShort,
-                                  isNarrow: isNarrow,
-                                  textScale: textScale,
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(height: isVeryShort ? 3.0 : (isShort ? 6.0 : 10.0)),
-
-                          // Tab content area
+                          // Tab content area (clipped so parallax card transforms cannot bleed behind header)
                           Expanded(
-                            child: _buildTabContent(
-                              palette,
-                              isWideScreen: isWideScreen,
-                              contentMaxWidth: contentMaxWidth,
+                            child: ClipRect(
+                              child: _buildTabContent(
+                                palette,
+                                isWideScreen: isWideScreen,
+                                contentMaxWidth: contentMaxWidth,
+                              ),
                             ),
                           ),
                         ],
@@ -897,7 +956,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: contentMaxWidth),
                       child: InshortsStageCard(
-                        key: ValueKey('${item.id}_$_selectedLanguage'),
+                        key: ValueKey('${_currentFilter.name}_${item.id}_$_selectedLanguage'),
                         item: item,
                         palette: palette,
                         isBookmarked: isBookmarked,
@@ -1162,13 +1221,15 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                   child: _buildLanguageSelectorPill(palette, isCompact: true),
                 ),
               ),
-              SizedBox(height: isVeryShort ? 3.0 : 5.0),
-              Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: _buildFilterToggle(palette),
+              if (_currentNavIndex == 1) ...[
+                SizedBox(height: isVeryShort ? 3.0 : 5.0),
+                Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _buildFilterToggle(palette),
+                  ),
                 ),
-              ),
+              ],
             ],
           );
         }
@@ -1267,12 +1328,14 @@ class HomeStageScreenState extends State<HomeStageScreen> {
               ],
             ),
 
-            SizedBox(height: isShort ? 6.0 : 10.0),
+            if (_currentNavIndex == 1) ...[
+              SizedBox(height: isShort ? 6.0 : 10.0),
 
-            // Row 2: Compact Filter Toggle ("All • Verses • Quotes")
-            Center(
-              child: _buildFilterToggle(palette),
-            ),
+              // Row 2: Compact Filter Toggle ("All • Verses • Quotes") — shown only on Reflect feed
+              Center(
+                child: _buildFilterToggle(palette),
+              ),
+            ],
           ],
         );
       },
@@ -1522,32 +1585,46 @@ class HomeStageScreenState extends State<HomeStageScreen> {
 
   Widget _buildFilterItem(String label, ContentFilter filter, StagePalette palette) {
     final isSelected = _currentFilter == filter;
-    return GestureDetector(
-      onTap: () {
-        if (_currentFilter != filter) {
-          setState(() {
-            _applyFilter(filter, resetPage: true);
-          });
-        }
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.5),
-        decoration: BoxDecoration(
-          color: isSelected ? palette.accent : Colors.transparent,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: 'Filter feed: $label',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: ValueKey('filter_${filter.name}'),
           borderRadius: BorderRadius.circular(16.0),
-        ),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          style: TextStyle(
-            fontSize: 11.0,
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-            color: isSelected ? Colors.white : palette.secondaryText,
-            letterSpacing: 0.2,
+          onTap: () {
+            if (_currentFilter != filter) {
+              setState(() {
+                _applyFilter(filter, resetPage: true);
+              });
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 30.0),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 11.0, vertical: 5.0),
+              decoration: BoxDecoration(
+                color: isSelected ? palette.accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(16.0),
+              ),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected ? Colors.white : palette.secondaryText,
+                  letterSpacing: 0.2,
+                ),
+                child: Text(label),
+              ),
+            ),
           ),
-          child: Text(label),
         ),
       ),
     );

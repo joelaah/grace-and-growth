@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="Grace & Growth - A contemplative daily sanctuary for Scripture and gentle reflection.">
 
   <!-- Open Graph Meta Tags -->
@@ -20,14 +21,16 @@
   <meta name="twitter:description" content="A contemplative space for Scripture and gentle reflection.">
   <meta name="twitter:image" content="https://joelaah.github.io/grace-and-growth/icons/Icon-512.png">
 
-  <!-- iOS meta tags & icons -->
+  <!-- iOS / iPhone meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Grace & Growth">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- Theme Color -->
-  <meta name="theme-color" content="#0D111A">
+  <!-- Theme Color (light & dark aware for Safari on iPhone) -->
+  <meta name="theme-color" content="#FFFDF8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D111A" media="(prefers-color-scheme: dark)">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
@@ -35,6 +38,7 @@
   <!-- Google Fonts: Cormorant Garamond, Noto Sans Devanagari & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <style>
@@ -79,10 +83,158 @@
     [style*="font-family: 'serif'"] {
       font-family: 'Cormorant Garamond', 'Noto Sans Devanagari', Georgia, serif !important;
     }
+
+    /* Eliminate white flash & iOS Safari polish */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      background-color: #FFFDF8;
+      color: #221B15;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
+      overscroll-behavior-y: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html, body {
+        background-color: #0D111A;
+        color: #F4F0E8;
+      }
+    }
+
+    /* Inline pre-Flutter splash screen (warm parchment light / Sanctuary Twilight dark) */
+    #gg-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      background: linear-gradient(180deg, #FFFDF8 0%, #F3ECE0 100%);
+      color: #221B15;
+      transition: opacity 0.35s ease-out, visibility 0.35s ease-out;
+    }
+
+    #gg-splash.gg-splash-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .gg-splash-badge {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      background-color: #FAF7F0;
+      border: 1px solid #D4C8B2;
+      box-shadow: 0 12px 32px rgba(196, 122, 59, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gg-splash-ring {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(196, 122, 59, 0.22);
+      border-top-color: #C47A3B;
+      animation: gg-spin 1.1s linear infinite;
+    }
+
+    .gg-splash-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.2px;
+      margin: 0;
+    }
+
+    .gg-splash-subtitle {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.9px;
+      color: #5A5046;
+      margin: -10px 0 0 0;
+    }
+
+    /* Hidden Devanagari glyph preloader to prevent initial tofu flash */
+    .gg-font-preload {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      font-family: 'Noto Sans Devanagari', sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      #gg-splash {
+        background: linear-gradient(180deg, #0D111A 0%, #141923 100%);
+        color: #F4F0E8;
+      }
+
+      .gg-splash-badge {
+        background-color: #19202D;
+        border-color: rgba(222, 179, 119, 0.28);
+        box-shadow: 0 12px 32px rgba(222, 179, 119, 0.16);
+      }
+
+      .gg-splash-ring {
+        border-color: rgba(222, 179, 119, 0.22);
+        border-top-color: #DEB377;
+      }
+
+      .gg-splash-subtitle {
+        color: #A5B1C2;
+      }
+    }
+
+    @keyframes gg-spin {
+      to { transform: rotate(360deg); }
+    }
   </style>
 
   <title>Grace & Growth - Daily Sanctuary</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    // Eagerly trigger Devanagari subset download so हिंदी never flashes tofu boxes
+    if (document.fonts && document.fonts.load) {
+      ['400', '500', '600', '700'].forEach(function(weight) {
+        try {
+          document.fonts.load(weight + ' 12px "Noto Sans Devanagari"', 'हिंदी');
+        } catch (_) {}
+      });
+    }
+
+    // Dismiss inline splash cleanly once Flutter renders its first frame
+    (function() {
+      var dismissed = false;
+      function dismissSplash() {
+        if (dismissed) return;
+        dismissed = true;
+        var el = document.getElementById('gg-splash');
+        if (!el) return;
+        el.classList.add('gg-splash-hidden');
+        setTimeout(function() {
+          if (el && el.parentNode) {
+            el.parentNode.removeChild(el);
+          }
+        }, 400);
+      }
+      window.addEventListener('flutter-first-frame', dismissSplash, { once: true });
+      // Fallback safety timer in case event is delayed or unsupported
+      setTimeout(dismissSplash, 15000);
+    })();
+  </script>
   <script>
     // PWA Service Worker auto-update: skips waiting and reloads so new deployments activate immediately
     if ('serviceWorker' in navigator) {
@@ -276,7 +428,7 @@
         }
       };
 
-      // Automatically handle AudioContext suspension and resume on user gesture
+      // Automatically handle AudioContext suspension and resume on user gesture (incl. iOS Safari touchend)
       function unlockAudio() {
         try {
           var ctx = getAudioContext();
@@ -287,11 +439,20 @@
       }
       window.addEventListener('click', unlockAudio);
       window.addEventListener('touchstart', unlockAudio);
+      window.addEventListener('touchend', unlockAudio);
       window.addEventListener('keydown', unlockAudio);
     })();
   </script>
 </head>
 <body>
+  <div id="gg-splash" role="status" aria-label="Loading Grace & Growth">
+    <div class="gg-splash-badge" aria-hidden="true">
+      <div class="gg-splash-ring"></div>
+    </div>
+    <p class="gg-splash-title">Grace &amp; Growth</p>
+    <p class="gg-splash-subtitle">Daily Sanctuary</p>
+  </div>
+  <span class="gg-font-preload" aria-hidden="true">हिंदी</span>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
