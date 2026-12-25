@@ -244,6 +244,40 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
+    testWidgets('For You FAB does not overlap quote prompt text at 390x844', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(const MaterialApp(home: HomeStageScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('filter_quotes')));
+      await tester.pumpAndSettle();
+
+      final fabFinder = find.ancestor(
+        of: find.text('For You'),
+        matching: find.byType(InkWell),
+      ).first;
+      final promptFinder = find.descendant(
+        of: find.byType(InshortsStageCard).first,
+        matching: find.byKey(const ValueKey('card_prompt_text')),
+      );
+
+      final fabRect = tester.getRect(fabFinder);
+      final promptRect = tester.getRect(promptFinder);
+
+      expect(
+        fabRect.overlaps(promptRect),
+        isFalse,
+        reason: 'FAB rect $fabRect should not overlap prompt rect $promptRect',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Switching language updates text and reflections in feed', (tester) async {
       await tester.pumpWidget(const MaterialApp(home: HomeStageScreen()));
       await tester.pumpAndSettle();

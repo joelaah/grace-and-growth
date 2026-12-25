@@ -2,7 +2,7 @@
 
 [![Live Web App](https://img.shields.io/badge/Live_Demo-Grace_%26_Growth-C47A3B?style=for-the-badge&logo=googlechrome&logoColor=white)](https://joelaah.github.io/grace-and-growth/)
 [![Flutter CI & Pages](https://img.shields.io/github/actions/workflow/status/joelaah/grace-and-growth/deploy.yml?branch=main&style=for-the-badge&label=CI%20%26%20Deploy)](https://github.com/joelaah/grace-and-growth/actions/workflows/deploy.yml)
-[![Tests](https://img.shields.io/badge/Flutter_Tests-350_Passed-brightgreen?style=for-the-badge&logo=flutter&logoColor=white)](#testing--verification)
+[![Tests](https://img.shields.io/badge/Flutter_Tests-351_Passed-brightgreen?style=for-the-badge&logo=flutter&logoColor=white)](#testing--verification)
 
 **Grace & Growth** (`bible_glory`) is a cross-platform Flutter application (Web, Android, iOS, Desktop) combining a contemplative vertical swipe feed (`HomeStageScreen`), mood-aware Scripture and quote matching, multi-language verse caching, and optional Supabase cloud synchronization with complete offline fallback.
 
@@ -46,7 +46,7 @@ grace-and-growth/
 │   └── widgets/                        # InshortsStageCard, BibleResearchModal, MysteryBoxModal, AestheticShareModal
 ├── scripts/
 │   └── tag_whole_bible.py              # Offline Gemini-assisted chapter pre-filtering & tagging ETL pipeline
-└── test/                               # 15 Flutter unit & widget test suites (350 tests)
+└── test/                               # 15 Flutter unit & widget test suites (351 tests)
 ```
 
 ---
@@ -90,4 +90,4 @@ flutter test
 
 Verified locally:
 - `flutter analyze --no-fatal-infos lib test`: **No issues found**
-- `flutter test`: **350/350 tests passed** across 15 test suites (covering `DailySelectionEngine`, `MoodMatchingEngine`, `MysteryBoxEngine`, `BibleApiService` client lifecycle/timeouts, `CloudSyncService` mood serialization, `SupabaseConfig` offline/configured contracts, `TtsService`, responsive screen constraints across 280px–1080p viewports including iPhone sizes, and spiritual theme invariants).
+- `flutter test`: **351/351 tests passed** across 15 test suites (covering `DailySelectionEngine`, `MoodMatchingEngine`, `MysteryBoxEngine`, `BibleApiService` client lifecycle/timeouts, `CloudSyncService` mood serialization, `SupabaseConfig` offline/configured contracts, `TtsService`, responsive screen constraints across 280px–1080p viewports including iPhone sizes, and spiritual theme invariants).
