@@ -1,11 +1,39 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bible_glory/models/tagged_verse.dart';
 import 'package:bible_glory/services/bible_api_service.dart';
 import 'package:bible_glory/services/mood_matching_engine.dart';
 import 'package:bible_glory/theme/mood_stage_theme.dart';
+
+class _TrackingHttpClient extends http.BaseClient {
+  int requestCount = 0;
+  bool closed = false;
+  final http.Response Function(http.BaseRequest request) handler;
+
+  _TrackingHttpClient(this.handler);
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestCount++;
+    final res = handler(request);
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(res.body)),
+      res.statusCode,
+      headers: res.headers,
+    );
+  }
+
+  @override
+  void close() {
+    closed = true;
+    super.close();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -247,6 +275,61 @@ void main() {
       );
 
       expect(text, equals('The Lord is close to the brokenhearted.'));
+    });
+
+    test('Reuses injected client and never closes it on close()/dispose()', () async {
+      final trackingClient = _TrackingHttpClient((request) {
+        return http.Response(
+          jsonEncode({
+            'chapter': {
+              'content': [
+                {
+                  'type': 'verse',
+                  'number': 1,
+                  'content': ['The Lord is my shepherd.'],
+                }
+              ]
+            }
+          }),
+          200,
+        );
+      });
+
+      final service = BibleApiService(prefs: prefs, httpClient: trackingClient);
+      final v1 = await service.getVerseText(universalId: 'PSA.23.1');
+      final v2 = await service.getVerseText(universalId: 'PSA.24.1');
+
+      expect(v1, equals('The Lord is my shepherd.'));
+      expect(v2, equals('The Lord is my shepherd.'));
+      expect(trackingClient.requestCount, equals(2));
+
+      service.dispose();
+      expect(trackingClient.closed, isFalse);
+
+      // Verify owned client lifecycle doesn't throw when closed repeatedly
+      final ownedService = BibleApiService(prefs: prefs);
+      ownedService.close();
+      ownedService.dispose();
+    });
+
+    test('Handles request timeout gracefully and returns null', () async {
+      final slowClient = MockClient((request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        return http.Response('{}', 200);
+      });
+
+      final service = BibleApiService(
+        prefs: prefs,
+        httpClient: slowClient,
+        requestTimeout: const Duration(milliseconds: 30),
+      );
+
+      final result = await service.getChapterJson(
+        book: 'PSA',
+        chapter: 91,
+        translation: 'BSB',
+      );
+      expect(result, isNull);
     });
   });
 

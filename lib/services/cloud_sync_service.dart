@@ -21,6 +21,60 @@ class CloudSyncService {
     }
   }
 
+  /// Serializes a mood history entry into a Supabase row using the enum `.name`
+  /// so future enum reordering cannot corrupt synced data.
+  @visibleForTesting
+  static Map<String, dynamic> buildMoodRow({
+    required String userId,
+    required String date,
+    required MoodStage stage,
+    DateTime? updatedAt,
+  }) {
+    return {
+      'user_id': userId,
+      'date': date,
+      'mood_stage': stage.name,
+      'updated_at': (updatedAt ?? DateTime.now()).toIso8601String(),
+    };
+  }
+
+  /// Parses a cloud `mood_stage` value into a [MoodStage].
+  ///
+  /// Supports enum string names (e.g. `"bright"`) as well as legacy integer
+  /// indices (either as `int` or numeric `String`) for backward compatibility.
+  /// Returns `null` if the value is unrecognized or out of range.
+  @visibleForTesting
+  static MoodStage? parseMoodStage(dynamic raw) {
+    if (raw == null) return null;
+
+    if (raw is int) {
+      if (raw >= 0 && raw < MoodStage.values.length) {
+        return MoodStage.values[raw];
+      }
+      return null;
+    }
+
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      if (normalized.isEmpty) return null;
+
+      for (final stage in MoodStage.values) {
+        if (stage.name == normalized) {
+          return stage;
+        }
+      }
+
+      final parsedIndex = int.tryParse(normalized);
+      if (parsedIndex != null &&
+          parsedIndex >= 0 &&
+          parsedIndex < MoodStage.values.length) {
+        return MoodStage.values[parsedIndex];
+      }
+    }
+
+    return null;
+  }
+
   /// Pushes local bookmarks, journal notes, and mood entries to Supabase.
   Future<void> pushToCloud() async {
     final client = _client;
@@ -64,12 +118,15 @@ class CloudSyncService {
       // 3. Mood History
       final moodHistory = await _storage.getMoodHistory();
       if (moodHistory.isNotEmpty) {
-        final moodRows = moodHistory.entries.map((e) => {
-          'user_id': userId,
-          'date': e.key,
-          'mood_stage': e.value.index,
-          'updated_at': DateTime.now().toIso8601String(),
-        }).toList();
+        final now = DateTime.now();
+        final moodRows = moodHistory.entries
+            .map((e) => buildMoodRow(
+                  userId: userId,
+                  date: e.key,
+                  stage: e.value,
+                  updatedAt: now,
+                ))
+            .toList();
 
         await client.from('user_mood_history').upsert(
           moodRows,
@@ -126,9 +183,9 @@ class CloudSyncService {
           .timeout(const Duration(seconds: 5));
 
       for (final row in moods) {
-        final moodIndex = row['mood_stage'] as int?;
-        if (moodIndex != null && moodIndex >= 0 && moodIndex < MoodStage.values.length) {
-          await _storage.recordMoodForToday(MoodStage.values[moodIndex]);
+        final stage = parseMoodStage(row['mood_stage']);
+        if (stage != null) {
+          await _storage.recordMoodForToday(stage);
         }
       }
     } catch (e) {

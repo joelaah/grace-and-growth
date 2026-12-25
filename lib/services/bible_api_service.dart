@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// works 100% offline after the initial read and incurs $0 ongoing costs.
 class BibleApiService {
   static const String baseUrl = 'https://bible.helloao.org/api';
+  static const Duration defaultTimeout = Duration(seconds: 8);
 
   /// Default translation mappings for supported app language codes.
   static const Map<String, String> defaultTranslations = {
@@ -20,14 +22,29 @@ class BibleApiService {
 
   final SharedPreferences? _prefs;
   final http.Client? _httpClient;
+  final Duration requestTimeout;
+  http.Client? _ownedHttpClient;
 
   BibleApiService({
     SharedPreferences? prefs,
     http.Client? httpClient,
+    this.requestTimeout = defaultTimeout,
   })  : _prefs = prefs,
         _httpClient = httpClient;
 
-  http.Client get _client => _httpClient ?? http.Client();
+  http.Client get _client =>
+      _httpClient ?? (_ownedHttpClient ??= http.Client());
+
+  /// Closes the internally managed HTTP client, if one was created.
+  ///
+  /// Does not close an externally injected [http.Client].
+  void close() {
+    _ownedHttpClient?.close();
+    _ownedHttpClient = null;
+  }
+
+  /// Alias for [close] matching Flutter resource lifecycle conventions.
+  void dispose() => close();
 
   Future<SharedPreferences> get _preferences async =>
       _prefs ?? await SharedPreferences.getInstance();
@@ -97,7 +114,7 @@ class BibleApiService {
     // 2. Fetch from static remote API
     final url = Uri.parse('$baseUrl/$translation/$book/$chapter.json');
     try {
-      final response = await _client.get(url);
+      final response = await _client.get(url).timeout(requestTimeout);
       if (response.statusCode == 200) {
         final body = response.body;
         // Cache immediately in local storage for offline use
@@ -107,6 +124,9 @@ class BibleApiService {
           return decoded;
         }
       }
+    } on TimeoutException {
+      // Request timed out: return null so caller can use bundled seed fallback
+      return null;
     } catch (_) {
       // Offline or network error: return null so caller can use bundled seed fallback
       return null;
