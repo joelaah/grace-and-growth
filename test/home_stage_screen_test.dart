@@ -244,6 +244,105 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
+    testWidgets('For You button never overlaps card content across narrow, medium, and desktop viewports', (tester) async {
+      const viewports = [
+        Size(320, 640),
+        Size(390, 844),
+        Size(689, 626),
+        Size(800, 600),
+        Size(1024, 768),
+        Size(1280, 800),
+        Size(1920, 1080),
+      ];
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      for (final size in viewports) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(MaterialApp(key: UniqueKey(), home: const HomeStageScreen()));
+        await tester.pumpAndSettle();
+
+        final forYouFinder = find.ancestor(
+          of: find.text('For You'),
+          matching: find.byType(InkWell),
+        ).first;
+        final cardFinder = find.byType(InshortsStageCard).first;
+
+        final forYouRect = tester.getRect(forYouFinder);
+        final cardRect = tester.getRect(cardFinder);
+
+        expect(
+          forYouRect.overlaps(cardRect),
+          isFalse,
+          reason: 'At $size, For You rect $forYouRect must not overlap card rect $cardRect',
+        );
+        expect(tester.takeException(), isNull);
+      }
+    });
+
+    testWidgets('Toggling theme mode repeatedly keeps active card stage synced with mood chip', (tester) async {
+      final screenKey = GlobalKey<HomeStageScreenState>();
+      await tester.pumpWidget(MaterialApp(home: HomeStageScreen(key: screenKey)));
+      await tester.pumpAndSettle();
+
+      final state = screenKey.currentState!;
+      expect(state.themeMode, equals('dark'));
+      expect(state.activeStage, equals(MoodStage.gloomy));
+      expect(state.displayedItems[state.pageController.page!.round()].stage, equals(MoodStage.gloomy));
+
+      // Toggle Dark -> Light: card must immediately match MoodStage.bright
+      await tester.tap(find.byTooltip('Switch to Light mode (Sacred Scripture)'));
+      await tester.pumpAndSettle();
+
+      final firstBrightIndex = state.pageController.page!.round();
+      expect(state.themeMode, equals('light'));
+      expect(state.activeStage, equals(MoodStage.bright));
+      expect(state.displayedItems[firstBrightIndex].stage, equals(MoodStage.bright));
+
+      // Advance to another bright card so we verify last-viewed persistence per stage
+      final anotherBrightIndex = state.displayedItems.indexWhere(
+        (item) => item.stage == MoodStage.bright && item.id != state.displayedItems[firstBrightIndex].id,
+      );
+      expect(anotherBrightIndex, isNot(-1));
+      state.pageController.jumpToPage(anotherBrightIndex);
+      await tester.pumpAndSettle();
+
+      // Toggle Light -> Dark: card must immediately match MoodStage.gloomy
+      await tester.tap(find.byTooltip('Switch to Dark mode (Sanctuary Twilight)'));
+      await tester.pumpAndSettle();
+
+      expect(state.themeMode, equals('dark'));
+      expect(state.activeStage, equals(MoodStage.gloomy));
+      expect(state.displayedItems[state.pageController.page!.round()].stage, equals(MoodStage.gloomy));
+
+      // Toggle Dark -> Light again: returns to the last-viewed bright card
+      await tester.tap(find.byTooltip('Switch to Light mode (Sacred Scripture)'));
+      await tester.pumpAndSettle();
+
+      expect(state.themeMode, equals('light'));
+      expect(state.activeStage, equals(MoodStage.bright));
+      expect(state.pageController.page!.round(), equals(anotherBrightIndex));
+      expect(state.displayedItems[anotherBrightIndex].stage, equals(MoodStage.bright));
+
+      // Toggle theme while on Today tab, then return to Reflect tab -> card syncs to gloomy
+      await tester.tap(find.text('Today'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.byTooltip('Switch to Dark mode (Sanctuary Twilight)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Reflect'));
+      await tester.pumpAndSettle();
+
+      expect(state.themeMode, equals('dark'));
+      expect(state.activeStage, equals(MoodStage.gloomy));
+      expect(state.displayedItems[state.pageController.page!.round()].stage, equals(MoodStage.gloomy));
+    });
+
     testWidgets('For You FAB does not overlap quote prompt text at 390x844', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1.0;

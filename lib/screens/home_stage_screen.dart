@@ -67,6 +67,8 @@ class HomeStageScreenState extends State<HomeStageScreen> {
   ContentFilter _currentFilter = ContentFilter.all;
   final Set<String> _bookmarkedIds = <String>{};
   int _currentNavIndex = 1; // Default to Reflect (feed) tab
+  final Map<MoodStage, String> _lastViewedItemIdByStage = <MoodStage, String>{};
+  MoodStage? _pendingStageSync;
 
   /// Single unified Spiritual Bible theme mode: 'dark' (Sanctuary Twilight) or 'light' (Sacred Scripture)
   late String _themeMode;
@@ -156,6 +158,10 @@ class HomeStageScreenState extends State<HomeStageScreen> {
       viewportFraction: 0.88,
       initialPage: startPage,
     );
+    if (startPage >= 0 && startPage < _displayedItems.length) {
+      final startItem = _displayedItems[startPage];
+      _lastViewedItemIdByStage[startItem.stage] = startItem.id;
+    }
     _isLoading = false;
 
     // Asynchronously fetch fresh quotes from cache/API in background
@@ -231,11 +237,13 @@ class HomeStageScreenState extends State<HomeStageScreen> {
         }
 
         if (widget.targetVerseId == null) {
+          MoodStage? resolvedStage;
           if (mode == 'dark' || mode == 'light') {
             setState(() {
               _themeMode = mode!;
               activeStage = mode == 'light' ? MoodStage.bright : MoodStage.gloomy;
             });
+            resolvedStage = activeStage;
           } else if (mode == 'auto') {
             final isDark = WidgetsBinding.instance.platformDispatcher.platformBrightness != Brightness.light;
             final resolvedMode = isDark ? 'dark' : 'light';
@@ -243,7 +251,11 @@ class HomeStageScreenState extends State<HomeStageScreen> {
               _themeMode = resolvedMode;
               activeStage = resolvedMode == 'light' ? MoodStage.bright : MoodStage.gloomy;
             });
+            resolvedStage = activeStage;
             await prefs.setString('theme_mode', resolvedMode);
+          }
+          if (resolvedStage != null) {
+            _syncFeedToStage(resolvedStage, animate: false);
           }
         }
       }
@@ -252,19 +264,67 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     }
   }
 
-  /// Toggles between single spiritual Light mode and Dark mode.
+  /// Returns the preferred card index for [stage] (last-viewed card in that stage, or the first matching card).
+  int _findTargetIndexForStage(MoodStage stage) {
+    final lastId = _lastViewedItemIdByStage[stage];
+    if (lastId != null) {
+      final lastIndex = _displayedItems.indexWhere(
+        (item) => item.id == lastId && item.stage == stage,
+      );
+      if (lastIndex != -1) return lastIndex;
+    }
+    return _displayedItems.indexWhere((item) => item.stage == stage);
+  }
+
+  /// Ensures the active feed card matches [stage] without overriding theme mode.
+  Future<void> _syncFeedToStage(MoodStage stage, {bool animate = true}) async {
+    if (_displayedItems.isEmpty) return;
+
+    if (!_pageController.hasClients) {
+      _pendingStageSync = stage;
+      return;
+    }
+
+    _pendingStageSync = null;
+    final currentPage = _pageController.page?.round() ?? _pageController.initialPage;
+    if (currentPage >= 0 &&
+        currentPage < _displayedItems.length &&
+        _displayedItems[currentPage].stage == stage) {
+      _lastViewedItemIdByStage[stage] = _displayedItems[currentPage].id;
+      return;
+    }
+
+    final targetIndex = _findTargetIndexForStage(stage);
+    if (targetIndex == -1 || targetIndex == currentPage) return;
+
+    _lastViewedItemIdByStage[stage] = _displayedItems[targetIndex].id;
+    if (animate) {
+      await _pageController.animateToPage(
+        targetIndex,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeInOutCubic,
+      );
+    } else {
+      _pageController.jumpToPage(targetIndex);
+    }
+  }
+
+  /// Toggles between single spiritual Light mode and Dark mode, keeping the displayed card synced with [activeStage].
   Future<void> _toggleThemeMode() async {
     final nextMode = _themeMode == 'dark' ? 'light' : 'dark';
+    final nextStage = nextMode == 'light' ? MoodStage.bright : MoodStage.gloomy;
     setState(() {
       _themeMode = nextMode;
-      activeStage = nextMode == 'light' ? MoodStage.bright : MoodStage.gloomy;
+      activeStage = nextStage;
     });
+    final syncFuture = _syncFeedToStage(nextStage, animate: true);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('theme_mode', nextMode);
     } catch (_) {
       // Ignore
     }
+    await syncFuture;
   }
 
   /// Public toggle helper for switching between Light and Dark mode.
@@ -442,6 +502,10 @@ class HomeStageScreenState extends State<HomeStageScreen> {
   /// Called on every vertical swipe in the [PageView.builder].
   void _onPageChanged(int index) {
     TtsService().stop();
+    if (index >= 0 && index < _displayedItems.length) {
+      final item = _displayedItems[index];
+      _lastViewedItemIdByStage[item.stage] = item.id;
+    }
     // Maintain single unified theme mode during swipe to avoid flashing and eye strain
   }
 
@@ -584,6 +648,9 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     final isVeryShortScreen = screenHeight < 500;
     final isWideScreen = screenWidth >= 1024;
     final contentMaxWidth = isWideScreen ? 1240.0 : (screenWidth >= 720 ? 760.0 : 600.0);
+    // Float the "For You" pill only when the outer margin cleanly holds it outside the card bounds.
+    final sideGutter = (screenWidth - contentMaxWidth) / 2;
+    final useFloatingForYou = _currentNavIndex == 1 && sideGutter >= 132.0;
 
     final themeData = ThemeData(
       useMaterial3: true,
@@ -792,6 +859,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                                         isVeryShort: isVeryShort,
                                         isNarrow: isNarrow,
                                         textScale: textScale,
+                                        showDockedForYou: _currentNavIndex == 1 && !useFloatingForYou,
                                       ),
                                     ),
                                   ),
@@ -826,7 +894,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
           isVeryShort: isVeryShortScreen,
           contentMaxWidth: contentMaxWidth,
         ),
-        floatingActionButton: _currentNavIndex == 1
+        floatingActionButton: useFloatingForYou
             ? _buildForYouFloatingButton(palette)
             : null,
         floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -1070,25 +1138,27 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     );
   }
 
-  /// Floating "For You" mystery box button opening the [MysteryBoxModal] for [activeStage].
+  void _openMysteryBox(StagePalette palette) {
+    MysteryBoxModal.show(
+      context,
+      activeMood: activeStage,
+      palette: palette,
+      langCode: _selectedLanguage,
+      mysteryBoxEngine: _mysteryBoxEngine,
+      isItemBookmarked: (item) => _bookmarkedIds.contains(item.id),
+      onBookmarkToggle: (item) => _toggleBookmark(item.id),
+      onShare: null,
+    );
+  }
+
+  /// Floating "For You" mystery box button placed in the outer side gutter on very wide viewports.
   Widget _buildForYouFloatingButton(StagePalette palette) {
     return Container(
       margin: const EdgeInsets.only(bottom: 78.0),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () {
-            MysteryBoxModal.show(
-              context,
-              activeMood: activeStage,
-              palette: palette,
-              langCode: _selectedLanguage,
-              mysteryBoxEngine: _mysteryBoxEngine,
-              isItemBookmarked: (item) => _bookmarkedIds.contains(item.id),
-              onBookmarkToggle: (item) => _toggleBookmark(item.id),
-              onShare: null,
-            );
-          },
+          onTap: () => _openMysteryBox(palette),
           borderRadius: BorderRadius.circular(28.0),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14.0, vertical: 9.0),
@@ -1123,6 +1193,61 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Compact docked "For You" mystery box button shown in the mood header row so it never overlaps cards.
+  Widget _buildForYouDockedButton(
+    StagePalette palette, {
+    bool isShort = false,
+    bool isVeryShort = false,
+    bool isNarrow = false,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openMysteryBox(palette),
+        borderRadius: BorderRadius.circular(20.0),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeInOutCubic,
+          padding: EdgeInsets.symmetric(
+            horizontal: isVeryShort ? 8.0 : (isNarrow ? 9.0 : 11.0),
+            vertical: isVeryShort ? 3.5 : (isShort ? 4.5 : 5.5),
+          ),
+          decoration: BoxDecoration(
+            color: palette.accent,
+            borderRadius: BorderRadius.circular(20.0),
+            boxShadow: [
+              BoxShadow(
+                color: palette.accent.withValues(alpha: 0.28),
+                blurRadius: 6.0,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                size: isVeryShort ? 12.0 : 13.5,
+                color: Colors.white,
+              ),
+              SizedBox(width: isNarrow ? 3.5 : 4.5),
+              Text(
+                'For You',
+                style: TextStyle(
+                  fontSize: isVeryShort ? 10.0 : (isShort ? 10.5 : 11.5),
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.2,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1637,6 +1762,7 @@ class HomeStageScreenState extends State<HomeStageScreen> {
     bool isVeryShort = false,
     bool isNarrow = false,
     double textScale = 1.0,
+    bool showDockedForYou = false,
   }) {
     final hideSubtitle = isShort || isNarrow || textScale > 1.2;
 
@@ -1670,35 +1796,56 @@ class HomeStageScreenState extends State<HomeStageScreen> {
               ),
             ),
             const SizedBox(width: 8.0),
-            // Gentle random daily pause trigger
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: loadRandomDailyVerse,
-                borderRadius: BorderRadius.circular(20.0),
-                child: Padding(
-                  padding: EdgeInsets.all(isVeryShort ? 3.0 : 5.0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.auto_awesome_outlined,
-                        size: isVeryShort ? 12.0 : 14.0,
-                        color: palette.accent,
+            Flexible(
+              fit: FlexFit.loose,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (showDockedForYou) ...[
+                      _buildForYouDockedButton(
+                        palette,
+                        isShort: isShort,
+                        isVeryShort: isVeryShort,
+                        isNarrow: isNarrow,
                       ),
-                      const SizedBox(width: 4.0),
-                      AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 600),
-                        curve: Curves.easeInOutCubic,
-                        style: TextStyle(
-                          fontSize: isVeryShort ? 9.5 : 11.0,
-                          fontWeight: FontWeight.w500,
-                          color: palette.secondaryText,
-                        ),
-                        child: const Text('Random'),
-                      ),
+                      SizedBox(width: isNarrow ? 4.0 : 6.0),
                     ],
-                  ),
+                    // Gentle random daily pause trigger
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: loadRandomDailyVerse,
+                        borderRadius: BorderRadius.circular(20.0),
+                        child: Padding(
+                          padding: EdgeInsets.all(isVeryShort ? 3.0 : 5.0),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.auto_awesome_outlined,
+                                size: isVeryShort ? 12.0 : 14.0,
+                                color: palette.accent,
+                              ),
+                              const SizedBox(width: 4.0),
+                              AnimatedDefaultTextStyle(
+                                duration: const Duration(milliseconds: 600),
+                                curve: Curves.easeInOutCubic,
+                                style: TextStyle(
+                                  fontSize: isVeryShort ? 9.5 : 11.0,
+                                  fontWeight: FontWeight.w500,
+                                  color: palette.secondaryText,
+                                ),
+                                child: const Text('Random'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1858,6 +2005,14 @@ class HomeStageScreenState extends State<HomeStageScreen> {
                       setState(() {
                         _currentNavIndex = index;
                       });
+                      if (index == 1 && _pendingStageSync != null) {
+                        final pending = _pendingStageSync!;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && _currentNavIndex == 1) {
+                            _syncFeedToStage(pending, animate: false);
+                          }
+                        });
+                      }
                     },
                     backgroundColor: Colors.transparent,
                     elevation: 0,
