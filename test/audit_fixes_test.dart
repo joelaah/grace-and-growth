@@ -7,6 +7,7 @@ import 'package:bible_glory/screens/today_screen.dart';
 import 'package:bible_glory/screens/feelings_screen.dart';
 import 'package:bible_glory/services/journal_storage.dart';
 import 'package:bible_glory/theme/mood_stage_theme.dart';
+import 'package:bible_glory/widgets/inshorts_stage_card.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -112,7 +113,14 @@ void main() {
       expect(insets.bottom, equals(96.0));
     });
 
-    testWidgets('For You floating action button is elevated by 78dp to clear bottom navigation dock', (tester) async {
+    testWidgets('For You floating action button is elevated by 78dp on wide desktop to clear bottom navigation dock and stays outside card bounds', (tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
       await tester.pumpWidget(
         const MaterialApp(home: HomeStageScreen()),
       );
@@ -131,6 +139,12 @@ void main() {
         (c) => c.margin is EdgeInsets && (c.margin as EdgeInsets).bottom == 78.0,
       );
       expect(elevatedContainer, isNotNull);
+
+      final fabRect = tester.getRect(
+        find.ancestor(of: find.text('For You'), matching: find.byType(InkWell)).first,
+      );
+      final cardRect = tester.getRect(find.byType(InshortsStageCard).first);
+      expect(fabRect.overlaps(cardRect), isFalse);
     });
   });
 
